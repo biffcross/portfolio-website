@@ -16,9 +16,27 @@ interface ElectronConfig {
 }
 
 /**
+ * Packaged builds: read the settings the build step wrote next to this file
+ * (embedded-config.json). Returns {} if the file is not there.
+ */
+function loadEmbeddedSettings(): Record<string, string> {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const file = path.join(__dirname, 'embedded-config.json');
+    if (fs.existsSync(file)) {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    }
+  } catch (error) {
+    console.warn('Could not read embedded config:', error);
+  }
+  return {};
+}
+
+/**
  * Load configuration for Electron main process
  * In development: loads from .env file
- * In production: uses compiled environment variables
+ * In production: uses embedded settings, then environment variables
  */
 export function loadElectronConfig(): ElectronConfig {
   // In development, load from .env file
@@ -32,15 +50,17 @@ export function loadElectronConfig(): ElectronConfig {
     }
   }
 
-  // Get environment variables (works for both dev and production)
+  const embedded = isDev ? {} : loadEmbeddedSettings();
+  const get = (name: string): string | undefined => process.env[name] || embedded[name];
+
   const config: ElectronConfig = {
-    r2AccessKeyId: process.env.VITE_R2_ACCESS_KEY_ID || '',
-    r2SecretAccessKey: process.env.VITE_R2_SECRET_ACCESS_KEY || '',
-    r2PublicUrl: process.env.VITE_R2_PUBLIC_URL || '',
-    r2AccountId: process.env.VITE_R2_ACCOUNT_ID || '',
-    r2BucketName: process.env.VITE_R2_BUCKET_NAME || '',
-    r2ApiToken: process.env.VITE_R2_API_TOKEN,
-    configFilename: process.env.CONFIG_FILENAME || 'portfolio-config.json',
+    r2AccessKeyId: get('VITE_R2_ACCESS_KEY_ID') || '',
+    r2SecretAccessKey: get('VITE_R2_SECRET_ACCESS_KEY') || '',
+    r2PublicUrl: get('VITE_R2_PUBLIC_URL') || '',
+    r2AccountId: get('VITE_R2_ACCOUNT_ID') || '',
+    r2BucketName: get('VITE_R2_BUCKET_NAME') || '',
+    r2ApiToken: get('VITE_R2_API_TOKEN'),
+    configFilename: get('CONFIG_FILENAME') || 'portfolio-config.json',
   };
 
   // Validate required configuration
