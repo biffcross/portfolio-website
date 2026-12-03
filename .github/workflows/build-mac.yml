@@ -1,0 +1,39 @@
+name: Build Mac admin app
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: admin
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx tsc -p tsconfig.electron.json
+      - name: Embed storage settings
+        env:
+          VITE_R2_ACCESS_KEY_ID: ${{ secrets.VITE_R2_ACCESS_KEY_ID }}
+          VITE_R2_SECRET_ACCESS_KEY: ${{ secrets.VITE_R2_SECRET_ACCESS_KEY }}
+          VITE_R2_PUBLIC_URL: ${{ secrets.VITE_R2_PUBLIC_URL }}
+          VITE_R2_ACCOUNT_ID: ${{ secrets.VITE_R2_ACCOUNT_ID }}
+          VITE_R2_BUCKET_NAME: ${{ secrets.VITE_R2_BUCKET_NAME }}
+        run: |
+          mkdir -p dist-electron/utils
+          node -e "const e=process.env,k=['VITE_R2_ACCESS_KEY_ID','VITE_R2_SECRET_ACCESS_KEY','VITE_R2_PUBLIC_URL','VITE_R2_ACCOUNT_ID','VITE_R2_BUCKET_NAME'];require('fs').writeFileSync('dist-electron/utils/embedded-config.json',JSON.stringify(Object.fromEntries(k.map(x=>[x,e[x]||'']))))"
+      - run: npx electron-builder --mac dmg --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-dmg
+          path: admin/dist-electron/*.dmg
+          retention-days: 1
